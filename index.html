@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Ball Adventure</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #111;
+    color: #fff;
+    font-family: sans-serif;
+    overflow: hidden;
+  }
+  #ui {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .panel {
+    background: rgba(0,0,0,0.6);
+    padding: 8px;
+    border-radius: 8px;
+    pointer-events: auto;
+    max-width: 280px;
+    font-size: 12px;
+  }
+  button {
+    cursor: pointer;
+    margin: 2px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: none;
+    font-size: 11px;
+  }
+  #skinButtons button {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid #fff;
+  }
+  #skinButtons button.locked {
+    opacity: 0.3;
+    border-color: #555;
+    cursor: default;
+  }
+  #minigamePanel {
+    display: none;
+  }
+  #msg {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.7);
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+  }
+  #touchControls {
+    position: absolute;
+    bottom: 10px;
+    right: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    pointer-events: auto;
+  }
+  .touch-row {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+  }
+  .touch-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.1);
+    color: #fff;
+    font-size: 16px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="ui">
+  <div class="panel">
+    <div><b>Ball Adventure</b></div>
+    <div>Move with WASD / arrows or touch buttons.</div>
+    <div>Walk into colored biomes and stand on portals to start minigames.</div>
+    <hr>
+    <div><b>Unlocked Skins</b></div>
+    <div id="skinButtons"></div>
+  </div>
+
+  <div class="panel" id="minigamePanel">
+    <div><b>Minigame</b> — <span id="minigameName"></span></div>
+    <div id="minigameDesc"></div>
+    <button id="startMinigame">Start</button>
+    <button id="exitMinigame">Exit</button>
+    <div id="minigameStatus"></div>
+  </div>
+</div>
+
+<div id="msg">Explore the map. Find a portal ring to enter a minigame.</div>
+
+<div id="touchControls">
+  <div class="touch-row">
+    <button class="touch-btn" data-dir="up">▲</button>
+  </div>
+  <div class="touch-row">
+    <button class="touch-btn" data-dir="left">◀</button>
+    <button class="touch-btn" data-dir="down">▼</button>
+    <button class="touch-btn" data-dir="right">▶</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// WORLD SETTINGS
+const TILE_SIZE = 40;
+const WORLD_W = 40;
+const WORLD_H = 24;
+
+// Biomes
+const biomes = [
+  {name: "Forest Catch", color: "#2ecc71", x:0, y:0, w:14, h:12, game:"catch", unlock:"green"},
+  {name: "Ice Dodge", color: "#3498db", x:14, y:0, w:12, h:12, game:"dodge", unlock:"blue"},
+  {name: "Volcano Run", color: "#e74c3c", x:26, y:0, w:14, h:12, game:"run", unlock:"red"},
+  {name: "Swamp Orbit", color: "#8e44ad", x:0, y:12, w:14, h:12, game:"orbit", unlock:"purple"},
+  {name: "Desert Collect", color: "#f1c40f", x:14, y:12, w:12, h:12, game:"collect", unlock:"gold"},
+  {name: "Candy Bounce", color: "#ff6bcb", x:26, y:12, w:14, h:12, game:"bounce", unlock:"rainbow"}
+];
+
+// Portals
+const portals = biomes.map(b => ({
+  biome: b,
+  x: b.x + Math.floor(b.w/2),
+  y: b.y + Math.floor(b.h/2),
+  r: 0.6 * TILE_SIZE
+}));
+
+// SKINS
+const allSkins = {
+  white: "#ffffff",
+  green: "#2ecc71",
+  blue: "#3498db",
+  red: "#e74c3c",
+  purple: "#8e44ad",
+  gold: "#f1c40f",
+  rainbow: "rainbow"
+};
+
+// Load unlocked skins
+let unlocked = JSON.parse(localStorage.getItem("unlockedSkins") || "['white']");
+
+// PLAYER
+const player = {
+  x: TILE_SIZE * 5,
+  y: TILE_SIZE * 5,
+  r: 14,
+  color: allSkins.white,
+  speed: 3
+};
+
+// INPUT
+const keys = {};
+window.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+// Touch controls
+document.querySelectorAll('.touch-btn').forEach(btn => {
+  btn.addEventListener('touchstart', e => {
+    e.preventDefault();
+    keys[btn.dataset.dir] = true;
+  });
+  btn.addEventListener('touchend', e => {
+    e.preventDefault();
+    keys[btn.dataset.dir] = false;
+  });
+});
+
+// CAMERA
+const camera = {x:0, y:0};
+
+// SKIN MENU
+const skinButtons = document.getElementById("skinButtons");
+function refreshSkinMenu(){
+  skinButtons.innerHTML = "";
+  for (const skin in allSkins){
+    const btn = document.createElement("button");
+    btn.style.background = allSkins[skin] === "rainbow" ? 
+      "linear-gradient(45deg, red, orange, yellow, green, blue, purple)" :
+      allSkins[skin];
+
+    if (!unlocked.includes(skin)){
+      btn.classList.add("locked");
+    } else {
+      btn.onclick = () => {
+        player.color = allSkins[skin];
+      };
+    }
+    skinButtons.appendChild(btn);
+  }
+}
+refreshSkinMenu();
+
+// MINIGAME STATE
+let currentPortal = null;
+let inMinigame = false;
+let minigame = null;
+
+const minigamePanel = document.getElementById('minigamePanel');
+const minigameName = document.getElementById('minigameName');
+const minigameDesc = document.getElementById('minigameDesc');
+const minigameStatus = document.getElementById('minigameStatus');
+document.getElementById('startMinigame').onclick = () => {
+  if (currentPortal) startMinigame(currentPortal.biome.game);
+};
+document.getElementById('exitMinigame').onclick = () => {
+  inMinigame = false;
+  minigame = null;
+  minigamePanel.style.display = "none";
+  minigameStatus.textContent = "";
+};
+
+// Helper
+function dist(x1,y1,x2,y2){
+  return Math.hypot(x2-x1, y2-y1);
+}
+
+// MAIN LOOP
+let lastTime = 0;
+function loop(t){
+  const dt = (t - lastTime)/16.67;
+  lastTime = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+function update(dt){
+  if (!inMinigame){
+    updatePlayer(dt);
+    checkPortal();
+  } else {
+    updateMinigame(dt);
+  }
+}
+
+function updatePlayer(dt){
+  let vx = 0, vy = 0;
+  if (keys["arrowup"] || keys["w"] || keys["up"]) vy -= 1;
+  if (keys["arrowdown"] || keys["s"] || keys["down"]) vy += 1;
+  if (keys["arrowleft"] || keys["a"] || keys["left"]) vx -= 1;
+  if (keys["arrowright"] || keys["d"] || keys["right"]) vx += 1;
+
+  const len = Math.hypot(vx,vy) || 1;
+  vx /= len; vy /= len;
+
+  player.x += vx * player.speed * dt * 2;
+  player.y += vy * player.speed * dt * 2;
+
+  const maxX = WORLD_W * TILE_SIZE;
+  const maxY = WORLD_H * TILE_SIZE;
+  player.x = Math.max(player.r, Math.min(player.x, maxX - player.r));
+  player.y = Math.max(player.r, Math.min(player.y, maxY - player.r));
+
+  camera.x = Math.max(0, Math.min(player.x - canvas.width/2, maxX - canvas.width));
+  camera.y = Math.max(0, Math.min(player.y - canvas.height/2, maxY - canvas.height));
+}
+
+function checkPortal(){
+  currentPortal = null;
+  for (const p of portals){
+    const px = p.x*TILE_SIZE + TILE_SIZE/2;
+    const py = p.y*TILE_SIZE + TILE_SIZE/2;
+    if (dist(player.x, player.y, px, py) < p.r/2){
+      currentPortal = p;
+      break;
+    }
+  }
+  if (currentPortal){
+    minigamePanel.style.display = "block";
+    minigameName.textContent = currentPortal.biome.name;
+    minigameDesc.textContent = describeGame(currentPortal.biome.game);
+  } else if (!inMinigame){
+    minigamePanel.style.display = "none";
+  }
+}
+
+function describeGame(type){
+  return {
+    catch: "Catch falling balls.",
+    dodge: "Dodge incoming balls.",
+    run: "Stay ahead of the chaser.",
+    orbit: "Avoid the orbiting ball.",
+    collect: "Collect all target balls.",
+    bounce: "Keep the ball inside the arena."
+  }[type];
+}
+
+// MINIGAMES
+function startMinigame(type){
+  inMinigame = true;
+  minigamePanel.style.display = "block";
+  minigameStatus.textContent = "";
+  minigame = {type, time:0, done:false};
+
+  if (type === "catch"){
+    minigame.balls = [];
+    minigame.score = 0;
+    minigame.target = 10;
+  }
+  if (type === "dodge"){
+    minigame.balls = [];
+    minigame.duration = 15;
+  }
+  if (type === "run"){
+    minigame.chaser = {x: player.x - 120, y: player.y, r: 18};
+  }
+  if (type === "orbit"){
+    minigame.center = {x: player.x, y: player.y};
+    minigame.angle = 0;
+    minigame.radius = 80;
+  }
+  if (type === "collect"){
+    minigame.targets = [];
+    for (let i=0;i<8;i++){
+      minigame.targets.push({
+        x: player.x + (Math.random()*200-100),
+        y: player.y + (Math.random()*200-100),
+        r: 10,
+        collected:false
+      });
+    }
+  }
+  if (type === "bounce"){
+    minigame.ball = {x: player.x, y: player.y, vx:3, vy:-2, r:12};
+    minigame.bounds = {w:220, h:160};
+  }
+}
+
+function updateMinigame(dt){
+  if (!minigame || minigame.done) return;
+  minigame.time += dt;
+
+  const handlers = {
+    catch: updateCatch,
+    dodge: updateDodge,
+    run: updateRun,
+    orbit: updateOrbit,
+    collect: updateCollect,
+    bounce: updateBounce
+  };
+  handlers[minigame.type](dt);
+}
+
+function endMinigame(msg){
+  minigame.done = true;
+  minigameStatus.textContent = msg;
+
+  const biome = biomes.find(b => b.game === minigame.type);
+  const skin = biome.unlock;
+
+  if (!unlocked.includes(skin)){
+    unlocked.push(skin);
+    localStorage.setItem("unlockedSkins", JSON.stringify(unlocked));
+    refreshSkinMenu();
+    minigameStatus.textContent += " — Unlocked skin: " + skin;
+  }
+}
+
+// Minigame logic
+function updateCatch(dt){
+  if (Math.random() < 0.08){
+    minigame.balls.push({
+      x: player.x + (Math.random()*200-100),
+      y: player.y - 150,
+      vy: 3 + Math.random()*2,
+      r: 10
+    });
+  }
+  for (const b of minigame.balls){
+    b.y += b.vy * dt * 2;
+    if (!b.caught && dist(b.x,b.y,player.x,player.y) < player.r + b.r){
+      b.caught = true;
+      minigame.score++;
+    }
+    if (b.y > player.y + 120 && !b.caught){
+      endMinigame("You missed a ball!");
+      return;
+    }
+  }
+  if (minigame.score >= minigame.target){
+    endMinigame("You caught them all!");
+  }
+}
+
+function updateDodge(dt){
+  if (Math.random() < 0.12){
+    const angle = Math.random()*Math.PI*2;
+    minigame.balls.push({
+      x: player.x + Math.cos(angle)*200,
+      y: player.y + Math.sin(angle)*200,
+      vx: -Math.cos(angle)*(2+Math.random()*2),
+      vy: -Math.sin(angle)*(2+Math.random()*2),
+      r: 10
+    });
+  }
+  for (const b of minigame.balls){
+    b.x += b.vx * dt * 2;
+    b.y += b.vy * dt * 2;
+    if (dist(b.x,b.y,player.x,player.y) < player.r + b.r){
+      endMinigame("You got hit!");
+      return;
+    }
+  }
+  if (minigame.time >= minigame.duration){
+    endMinigame("You survived!");
+  }
+}
+
+function updateRun(dt){
+  const c = minigame.chaser;
+  const dx = player.x - c.x;
+  const dy = player.y - c.y;
+  const len = Math.hypot(dx,dy) || 1;
+  c.x += dx/len * 2 * dt * 2;
+  c.y += dy/len * 2 * dt * 2;
+
+  if (dist(c.x,c.y,player.x,player.y) < c.r + player.r){
+    endMinigame("The chaser caught you!");
+    return;
+  }
+  if (minigame.time >= 12){
+    endMinigame("You escaped!");
+  }
+}
+
+function updateOrbit(dt){
+  minigame.angle += 0.04 * dt * 2;
+  const cx = minigame.center.x;
+  const cy = minigame.center.y;
+  const ox = cx + Math.cos(minigame.angle)*minigame.radius;
+  const oy = cy + Math.sin(minigame.angle)*minigame.radius;
+  minigame.orbitX = ox;
+  minigame.orbitY = oy;
+
+  if (dist(ox,oy,player.x,player.y) < player.r + 12){
+    endMinigame("You touched the orbit ball!");
+    return;
+  }
+  if (minigame.time >= 15){
+    endMinigame("You avoided it!");
+  }
+}
+
+function updateCollect(dt){
+  let remaining = 0;
+  for (const t of minigame.targets){
+    if (!t.collected){
+      remaining++;
+      if (dist(t.x,t.y,player.x,player.y) < player.r + t.r){
+        t.collected = true;
+      }
+    }
+  }
+  if (remaining === 0){
+    endMinigame("You collected all!");
+  }
+}
+
+function updateBounce(dt){
+  const b = minigame.ball;
+  const bounds = minigame.bounds;
+  const cx = player.x;
+  const cy = player.y;
+  const left = cx - bounds.w/2;
+  const right = cx + bounds.w/2;
+  const top = cy - bounds.h/2;
+  const bottom = cy + bounds.h/2;
+
+  b.x += b.vx * dt * 2;
+  b.y += b.vy * dt * 2;
+
+  if (b.x - b.r < left){ b.x = left + b.r; b.vx *= -1; }
+  if
