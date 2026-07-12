@@ -86,15 +86,43 @@
     font-size: 16px;
     cursor: pointer;
   }
+
+  /* FULL MAP OVERLAY */
+  #fullMap {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(0,0,0,0.85);
+    display: none;
+    z-index: 999;
+    pointer-events: auto;
+  }
+  #fullMap canvas {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: #222;
+    border: 3px solid #fff;
+    border-radius: 10px;
+  }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
 
+<!-- FULL MAP OVERLAY -->
+<div id="fullMap">
+  <canvas id="mapCanvas" width="800" height="480"></canvas>
+</div>
+
 <div id="ui">
   <div class="panel">
     <div><b>Ball Adventure</b></div>
     <div>Move with WASD / arrows or touch buttons.</div>
+    <div>Press M to open the full map.</div>
     <div>Walk into colored biomes and stand on portals to start minigames.</div>
     <hr>
     <div><b>Unlocked Skins</b></div>
@@ -110,7 +138,7 @@
   </div>
 </div>
 
-<div id="msg">Explore the map. Find a portal ring to enter a minigame.</div>
+<div id="msg">Explore the map. Press M to view the full map.</div>
 
 <div id="touchControls">
   <div class="touch-row">
@@ -244,6 +272,56 @@ document.getElementById('exitMinigame').onclick = () => {
 // Helper
 function dist(x1,y1,x2,y2){
   return Math.hypot(x2-x1, y2-y1);
+}
+
+// FULL MAP OVERLAY
+const fullMap = document.getElementById("fullMap");
+const mapCanvas = document.getElementById("mapCanvas");
+const mapCtx = mapCanvas.getContext("2d");
+
+let mapOpen = false;
+
+window.addEventListener("keydown", e => {
+  if (e.key.toLowerCase() === "m") {
+    mapOpen = !mapOpen;
+    fullMap.style.display = mapOpen ? "block" : "none";
+    if (mapOpen) drawFullMap();
+  }
+});
+
+function drawFullMap() {
+  mapCtx.clearRect(0,0,mapCanvas.width,mapCanvas.height);
+
+  const scaleX = mapCanvas.width / (WORLD_W * TILE_SIZE);
+  const scaleY = mapCanvas.height / (WORLD_H * TILE_SIZE);
+
+  // Draw biomes
+  for (const b of biomes) {
+    mapCtx.fillStyle = b.color;
+    mapCtx.fillRect(
+      b.x * TILE_SIZE * scaleX,
+      b.y * TILE_SIZE * scaleY,
+      b.w * TILE_SIZE * scaleX,
+      b.h * TILE_SIZE * scaleY
+    );
+  }
+
+  // Draw portals
+  for (const p of portals) {
+    const px = p.x * TILE_SIZE + TILE_SIZE/2;
+    const py = p.y * TILE_SIZE + TILE_SIZE/2;
+    mapCtx.strokeStyle = "#ffffff";
+    mapCtx.lineWidth = 2;
+    mapCtx.beginPath();
+    mapCtx.arc(px * scaleX, py * scaleY, 10, 0, Math.PI*2);
+    mapCtx.stroke();
+  }
+
+  // Draw player
+  mapCtx.fillStyle = "#ffffff";
+  mapCtx.beginPath();
+  mapCtx.arc(player.x * scaleX, player.y * scaleY, 6, 0, Math.PI*2);
+  mapCtx.fill();
 }
 
 // MAIN LOOP
@@ -434,73 +512,4 @@ function updateDodge(dt){
       return;
     }
   }
-  if (minigame.time >= minigame.duration){
-    endMinigame("You survived!");
-  }
-}
-
-function updateRun(dt){
-  const c = minigame.chaser;
-  const dx = player.x - c.x;
-  const dy = player.y - c.y;
-  const len = Math.hypot(dx,dy) || 1;
-  c.x += dx/len * 2 * dt * 2;
-  c.y += dy/len * 2 * dt * 2;
-
-  if (dist(c.x,c.y,player.x,player.y) < c.r + player.r){
-    endMinigame("The chaser caught you!");
-    return;
-  }
-  if (minigame.time >= 12){
-    endMinigame("You escaped!");
-  }
-}
-
-function updateOrbit(dt){
-  minigame.angle += 0.04 * dt * 2;
-  const cx = minigame.center.x;
-  const cy = minigame.center.y;
-  const ox = cx + Math.cos(minigame.angle)*minigame.radius;
-  const oy = cy + Math.sin(minigame.angle)*minigame.radius;
-  minigame.orbitX = ox;
-  minigame.orbitY = oy;
-
-  if (dist(ox,oy,player.x,player.y) < player.r + 12){
-    endMinigame("You touched the orbit ball!");
-    return;
-  }
-  if (minigame.time >= 15){
-    endMinigame("You avoided it!");
-  }
-}
-
-function updateCollect(dt){
-  let remaining = 0;
-  for (const t of minigame.targets){
-    if (!t.collected){
-      remaining++;
-      if (dist(t.x,t.y,player.x,player.y) < player.r + t.r){
-        t.collected = true;
-      }
-    }
-  }
-  if (remaining === 0){
-    endMinigame("You collected all!");
-  }
-}
-
-function updateBounce(dt){
-  const b = minigame.ball;
-  const bounds = minigame.bounds;
-  const cx = player.x;
-  const cy = player.y;
-  const left = cx - bounds.w/2;
-  const right = cx + bounds.w/2;
-  const top = cy - bounds.h/2;
-  const bottom = cy + bounds.h/2;
-
-  b.x += b.vx * dt * 2;
-  b.y += b.vy * dt * 2;
-
-  if (b.x - b.r < left){ b.x = left + b.r; b.vx *= -1; }
   if
