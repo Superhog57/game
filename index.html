@@ -2,16 +2,48 @@
 <html>
 <head>
 <meta charset="UTF-8">
-<title>Ball Adventure</title>
+<title>Ball Adventure — Full Expanded Version</title>
+
+<!--
+===========================================================
+ FULL EXPANDED VERSION — PART 1: HTML + CSS
+===========================================================
+ This file contains:
+ - Full UI panels
+ - Full map overlay
+ - Touch controls
+ - Skin menu
+ - Minigame panel
+ - Canvas setup
+ - All CSS styling
+===========================================================
+-->
+
 <style>
+  /* -------------------------------------------------------
+     GLOBAL PAGE STYLING
+     ------------------------------------------------------- */
   html, body {
     margin: 0;
     padding: 0;
     background: #111;
     color: #fff;
     font-family: sans-serif;
-    overflow: hidden;
+    overflow: hidden; /* Prevent scrolling */
   }
+
+  /* -------------------------------------------------------
+     MAIN GAME CANVAS
+     ------------------------------------------------------- */
+  #game {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  /* -------------------------------------------------------
+     UI CONTAINER
+     ------------------------------------------------------- */
   #ui {
     position: absolute;
     top: 8px;
@@ -19,16 +51,24 @@
     right: 8px;
     display: flex;
     justify-content: space-between;
-    pointer-events: none;
+    pointer-events: none; /* UI panels can still receive clicks */
   }
+
+  /* -------------------------------------------------------
+     UI PANELS
+     ------------------------------------------------------- */
   .panel {
     background: rgba(0,0,0,0.6);
     padding: 8px;
     border-radius: 8px;
     pointer-events: auto;
-    max-width: 280px;
+    max-width: 300px;
     font-size: 12px;
   }
+
+  /* -------------------------------------------------------
+     BUTTONS
+     ------------------------------------------------------- */
   button {
     cursor: pointer;
     margin: 2px;
@@ -37,6 +77,10 @@
     border: none;
     font-size: 11px;
   }
+
+  /* -------------------------------------------------------
+     SKIN BUTTONS
+     ------------------------------------------------------- */
   #skinButtons button {
     width: 22px;
     height: 22px;
@@ -44,14 +88,23 @@
     border-radius: 50%;
     border: 2px solid #fff;
   }
+
   #skinButtons button.locked {
     opacity: 0.3;
     border-color: #555;
     cursor: default;
   }
+
+  /* -------------------------------------------------------
+     MINIGAME PANEL
+     ------------------------------------------------------- */
   #minigamePanel {
     display: none;
   }
+
+  /* -------------------------------------------------------
+     MESSAGE BAR
+     ------------------------------------------------------- */
   #msg {
     position: absolute;
     bottom: 8px;
@@ -62,6 +115,10 @@
     border-radius: 8px;
     font-size: 12px;
   }
+
+  /* -------------------------------------------------------
+     TOUCH CONTROLS
+     ------------------------------------------------------- */
   #touchControls {
     position: absolute;
     bottom: 10px;
@@ -71,11 +128,13 @@
     gap: 4px;
     pointer-events: auto;
   }
+
   .touch-row {
     display: flex;
     justify-content: center;
     gap: 4px;
   }
+
   .touch-btn {
     width: 32px;
     height: 32px;
@@ -87,7 +146,9 @@
     cursor: pointer;
   }
 
-  /* FULL MAP OVERLAY */
+  /* -------------------------------------------------------
+     FULL MAP OVERLAY
+     ------------------------------------------------------- */
   #fullMap {
     position: absolute;
     top: 0;
@@ -95,10 +156,11 @@
     width: 100vw;
     height: 100vh;
     background: rgba(0,0,0,0.85);
-    display: none;
+    display: none; /* Hidden until M is pressed */
     z-index: 999;
     pointer-events: auto;
   }
+
   #fullMap canvas {
     position: absolute;
     top: 50%;
@@ -108,17 +170,30 @@
     border: 3px solid #fff;
     border-radius: 10px;
   }
+
 </style>
 </head>
+
 <body>
+
+<!-- =======================================================
+     MAIN GAME CANVAS
+======================================================= -->
 <canvas id="game"></canvas>
 
-<!-- FULL MAP OVERLAY -->
+<!-- =======================================================
+     FULL MAP OVERLAY (PRESS M TO OPEN)
+======================================================= -->
 <div id="fullMap">
   <canvas id="mapCanvas" width="800" height="480"></canvas>
 </div>
 
+<!-- =======================================================
+     UI PANELS
+======================================================= -->
 <div id="ui">
+
+  <!-- LEFT PANEL: GAME INFO + SKINS -->
   <div class="panel">
     <div><b>Ball Adventure</b></div>
     <div>Move with WASD / arrows or touch buttons.</div>
@@ -129,6 +204,7 @@
     <div id="skinButtons"></div>
   </div>
 
+  <!-- RIGHT PANEL: MINIGAME INFO -->
   <div class="panel" id="minigamePanel">
     <div><b>Minigame</b> — <span id="minigameName"></span></div>
     <div id="minigameDesc"></div>
@@ -136,10 +212,17 @@
     <button id="exitMinigame">Exit</button>
     <div id="minigameStatus"></div>
   </div>
+
 </div>
 
+<!-- =======================================================
+     MESSAGE BAR
+======================================================= -->
 <div id="msg">Explore the map. Press M to view the full map.</div>
 
+<!-- =======================================================
+     TOUCH CONTROLS
+======================================================= -->
 <div id="touchControls">
   <div class="touch-row">
     <button class="touch-btn" data-dir="up">▲</button>
@@ -151,10 +234,26 @@
   </div>
 </div>
 
-<script>
-const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
+<!-- =======================================================/* 
+===========================================================
+ PART 2: WORLD SETUP + PLAYER + INPUT + CAMERA + SKINS
+===========================================================
+ This section defines:
+ - Canvas resizing
+ - World tile size and dimensions
+ - Biomes and portals
+ - Player object
+ - Input handling (keyboard + touch)
+ - Camera following logic
+ - Skin system (unlockable)
+ - Map toggle logic (disabled in minigames)
+===========================================================
+*/
 
+
+/* -------------------------------------------------------
+   CANVAS RESIZE HANDLER
+   ------------------------------------------------------- */
 function resize() {
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
@@ -162,44 +261,73 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// WORLD SETTINGS
-const TILE_SIZE = 40;
-const WORLD_W = 40;
-const WORLD_H = 24;
 
-// Biomes
+/* -------------------------------------------------------
+   WORLD CONSTANTS
+   ------------------------------------------------------- */
+const TILE_SIZE = 40;       // Each tile is 40px
+const WORLD_W = 40;         // 40 tiles wide
+const WORLD_H = 24;         // 24 tiles tall
+
+
+/* -------------------------------------------------------
+   BIOME DEFINITIONS
+   -------------------------------------------------------
+   Each biome has:
+   - name: displayed in UI
+   - color: biome background
+   - x,y,w,h: rectangle in tile coordinates
+   - game: minigame type
+   - unlock: skin unlocked when minigame is won
+------------------------------------------------------- */
 const biomes = [
-  {name: "Forest Catch", color: "#2ecc71", x:0, y:0, w:14, h:12, game:"catch", unlock:"green"},
-  {name: "Ice Dodge", color: "#3498db", x:14, y:0, w:12, h:12, game:"dodge", unlock:"blue"},
-  {name: "Volcano Run", color: "#e74c3c", x:26, y:0, w:14, h:12, game:"run", unlock:"red"},
-  {name: "Swamp Orbit", color: "#8e44ad", x:0, y:12, w:14, h:12, game:"orbit", unlock:"purple"},
-  {name: "Desert Collect", color: "#f1c40f", x:14, y:12, w:12, h:12, game:"collect", unlock:"gold"},
-  {name: "Candy Bounce", color: "#ff6bcb", x:26, y:12, w:14, h:12, game:"bounce", unlock:"rainbow"}
+  {name: "Forest Catch",  color: "#2ecc71", x:0,  y:0,  w:14, h:12, game:"catch",   unlock:"green"},
+  {name: "Ice Dodge",     color: "#3498db", x:14, y:0,  w:12, h:12, game:"dodge",   unlock:"blue"},
+  {name: "Volcano Run",   color: "#e74c3c", x:26, y:0,  w:14, h:12, game:"run",     unlock:"red"},
+  {name: "Swamp Orbit",   color: "#8e44ad", x:0,  y:12, w:14, h:12, game:"orbit",   unlock:"purple"},
+  {name: "Desert Collect",color: "#f1c40f", x:14, y:12, w:12, h:12, game:"collect", unlock:"gold"},
+  {name: "Candy Bounce",  color: "#ff6bcb", x:26, y:12, w:14, h:12, game:"bounce",  unlock:"rainbow"}
 ];
 
-// Portals
+
+/* -------------------------------------------------------
+   PORTALS (one per biome)
+   -------------------------------------------------------
+   Portals are circles located at the center of each biome.
+------------------------------------------------------- */
 const portals = biomes.map(b => ({
   biome: b,
-  x: b.x + Math.floor(b.w/2),
-  y: b.y + Math.floor(b.h/2),
+  x: b.x + Math.floor(b.w / 2),
+  y: b.y + Math.floor(b.h / 2),
   r: 0.6 * TILE_SIZE
 }));
 
-// SKINS
+
+/* -------------------------------------------------------
+   SKIN DEFINITIONS
+   -------------------------------------------------------
+   "rainbow" is handled specially in rendering.
+------------------------------------------------------- */
 const allSkins = {
-  white: "#ffffff",
-  green: "#2ecc71",
-  blue: "#3498db",
-  red: "#e74c3c",
+  white:  "#ffffff",
+  green:  "#2ecc71",
+  blue:   "#3498db",
+  red:    "#e74c3c",
   purple: "#8e44ad",
-  gold: "#f1c40f",
-  rainbow: "rainbow"
+  gold:   "#f1c40f",
+  rainbow:"rainbow"
 };
 
-// Load unlocked skins
+
+/* -------------------------------------------------------
+   LOAD UNLOCKED SKINS FROM LOCAL STORAGE
+   ------------------------------------------------------- */
 let unlocked = JSON.parse(localStorage.getItem("unlockedSkins") || "['white']");
 
-// PLAYER
+
+/* -------------------------------------------------------
+   PLAYER OBJECT
+   ------------------------------------------------------- */
 const player = {
   x: TILE_SIZE * 5,
   y: TILE_SIZE * 5,
@@ -208,12 +336,24 @@ const player = {
   speed: 3
 };
 
-// INPUT
-const keys = {};
-window.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
-window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
 
-// Touch controls
+/* -------------------------------------------------------
+   INPUT HANDLING (KEYBOARD)
+   ------------------------------------------------------- */
+const keys = {};
+
+window.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+});
+
+window.addEventListener('keyup', e => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+
+/* -------------------------------------------------------
+   TOUCH CONTROLS
+   ------------------------------------------------------- */
 document.querySelectorAll('.touch-btn').forEach(btn => {
   btn.addEventListener('touchstart', e => {
     e.preventDefault();
@@ -225,72 +365,114 @@ document.querySelectorAll('.touch-btn').forEach(btn => {
   });
 });
 
-// CAMERA
-const camera = {x:0, y:0};
 
-// SKIN MENU
+/* -------------------------------------------------------
+   CAMERA OBJECT
+   -------------------------------------------------------
+   Camera follows the player smoothly.
+------------------------------------------------------- */
+const camera = {x: 0, y: 0};
+
+
+/* -------------------------------------------------------
+   SKIN MENU (LEFT PANEL)
+   ------------------------------------------------------- */
 const skinButtons = document.getElementById("skinButtons");
-function refreshSkinMenu(){
-  skinButtons.innerHTML = "";
-  for (const skin in allSkins){
-    const btn = document.createElement("button");
-    btn.style.background = allSkins[skin] === "rainbow" ? 
-      "linear-gradient(45deg, red, orange, yellow, green, blue, purple)" :
-      allSkins[skin];
 
-    if (!unlocked.includes(skin)){
+function refreshSkinMenu() {
+  skinButtons.innerHTML = "";
+
+  for (const skin in allSkins) {
+    const btn = document.createElement("button");
+
+    // Rainbow skin uses gradient
+    btn.style.background =
+      allSkins[skin] === "rainbow"
+        ? "linear-gradient(45deg, red, orange, yellow, green, blue, purple)"
+        : allSkins[skin];
+
+    // Locked skins appear faded
+    if (!unlocked.includes(skin)) {
       btn.classList.add("locked");
     } else {
       btn.onclick = () => {
         player.color = allSkins[skin];
       };
     }
+
     skinButtons.appendChild(btn);
   }
 }
+
 refreshSkinMenu();
 
-// MINIGAME STATE
-let currentPortal = null;
-let inMinigame = false;
-let minigame = null;
 
-const minigamePanel = document.getElementById('minigamePanel');
-const minigameName = document.getElementById('minigameName');
-const minigameDesc = document.getElementById('minigameDesc');
-const minigameStatus = document.getElementById('minigameStatus');
-document.getElementById('startMinigame').onclick = () => {
-  if (currentPortal) startMinigame(currentPortal.biome.game);
-};
-document.getElementById('exitMinigame').onclick = () => {
-  inMinigame = false;
-  minigame = null;
-  minigamePanel.style.display = "none";
-  minigameStatus.textContent = "";
-};
-
-// Helper
-function dist(x1,y1,x2,y2){
-  return Math.hypot(x2-x1, y2-y1);
+/* -------------------------------------------------------
+   PORTAL DETECTION
+   -------------------------------------------------------
+   Checks if player is inside a portal circle.
+------------------------------------------------------- */
+function dist(x1, y1, x2, y2) {
+  return Math.hypot(x2 - x1, y2 - y1);
 }
 
-// FULL MAP OVERLAY
+
+/* -------------------------------------------------------
+   MAP OVERLAY TOGGLE (PRESS M)
+   -------------------------------------------------------
+   RULES:
+   - Map pauses the game
+   - Map cannot open during minigames
+   - Touching the map closes it
+------------------------------------------------------- */
+
 const fullMap = document.getElementById("fullMap");
 const mapCanvas = document.getElementById("mapCanvas");
 const mapCtx = mapCanvas.getContext("2d");
 
 let mapOpen = false;
+let inMinigame = false;   // declared here so map logic can check it
 
-window.addEventListener("keydown", e => {
-  if (e.key.toLowerCase() === "m") {
+
+/* 
+   KEYBOARD MAP TOGGLE
+   -------------------------------------------------------
+   If M is pressed:
+   - If in minigame → ignore
+   - Otherwise toggle map
+*/
+document.addEventListener("keydown", (e) => {
+  if (e.key === "m" || e.key === "M") {
+
+    if (inMinigame) {
+      // Map disabled during minigames
+      return;
+    }
+
     mapOpen = !mapOpen;
     fullMap.style.display = mapOpen ? "block" : "none";
-    if (mapOpen) drawFullMap();
+
+    if (mapOpen) {
+      drawFullMap(); // draw immediately
+    }
   }
 });
 
+
+/* -------------------------------------------------------
+   TOUCHSCREEN CLOSE MAP
+------------------------------------------------------- */
+fullMap.addEventListener("click", () => {
+  mapOpen = false;
+  fullMap.style.display = "none";
+});
+
+
+/* -------------------------------------------------------
+   DRAW FULL MAP OVERLAY
+------------------------------------------------------- */
 function drawFullMap() {
-  mapCtx.clearRect(0,0,mapCanvas.width,mapCanvas.height);
+  mapCtx.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
 
   const scaleX = mapCanvas.width / (WORLD_W * TILE_SIZE);
   const scaleY = mapCanvas.height / (WORLD_H * TILE_SIZE);
@@ -308,158 +490,217 @@ function drawFullMap() {
 
   // Draw portals
   for (const p of portals) {
-    const px = p.x * TILE_SIZE + TILE_SIZE/2;
-    const py = p.y * TILE_SIZE + TILE_SIZE/2;
+    const px = p.x * TILE_SIZE + TILE_SIZE / 2;
+    const py = p.y * TILE_SIZE + TILE_SIZE / 2;
+
     mapCtx.strokeStyle = "#ffffff";
     mapCtx.lineWidth = 2;
     mapCtx.beginPath();
-    mapCtx.arc(px * scaleX, py * scaleY, 10, 0, Math.PI*2);
+    mapCtx.arc(px * scaleX, py * scaleY, 10, 0, Math.PI * 2);
     mapCtx.stroke();
   }
 
   // Draw player
   mapCtx.fillStyle = "#ffffff";
   mapCtx.beginPath();
-  mapCtx.arc(player.x * scaleX, player.y * scaleY, 6, 0, Math.PI*2);
+  mapCtx.arc(player.x * scaleX, player.y * scaleY, 6, 0, Math.PI * 2);
   mapCtx.fill();
 }
 
-// MAIN LOOP
-let lastTime = 0;
-function loop(t){
-  const dt = (t - lastTime)/16.67;
-  lastTime = t;
-  update(dt);
-  draw();
-  requestAnimationFrame(loop);
-}
-requestAnimationFrame(loop);
+     START OF JAVASCRIPT (PART 2 COMING NEXT)
+======================================================= -->
+<script>
+/* 
+===========================================================
+ PART 3: MINIGAME ENGINE + GAME LOOP + PLAYER UPDATE
+===========================================================
+ This section contains:
+ - Minigame UI logic
+ - Minigame start/exit
+ - All minigame behaviors
+ - Skin unlocking
+ - Main update loop
+ - Player movement
+ - Portal detection
+===========================================================
+*/
 
-function update(dt){
-  if (!inMinigame){
-    updatePlayer(dt);
-    checkPortal();
-  } else {
-    updateMinigame(dt);
+
+/* -------------------------------------------------------
+   MINIGAME PANEL ELEMENTS
+------------------------------------------------------- */
+const minigamePanel = document.getElementById('minigamePanel');
+const minigameName  = document.getElementById('minigameName');
+const minigameDesc  = document.getElementById('minigameDesc');
+const minigameStatus= document.getElementById('minigameStatus');
+
+
+/* -------------------------------------------------------
+   MINIGAME STATE VARIABLES
+------------------------------------------------------- */
+let currentPortal = null;   // portal player is standing on
+let minigame = null;        // active minigame object
+
+
+/* -------------------------------------------------------
+   MINIGAME DESCRIPTIONS
+------------------------------------------------------- */
+function describeGame(type) {
+  return {
+    catch:   "Catch falling balls before they hit the ground.",
+    dodge:   "Dodge incoming balls from all directions.",
+    run:     "Stay ahead of the chaser for 12 seconds.",
+    orbit:   "Avoid the orbiting ball for 15 seconds.",
+    collect: "Collect all target balls scattered around.",
+    bounce:  "Keep the bouncing ball inside the arena."
+  }[type];
+}
+
+
+/* -------------------------------------------------------
+   START MINIGAME BUTTON
+------------------------------------------------------- */
+document.getElementById('startMinigame').onclick = () => {
+  if (currentPortal) {
+    startMinigame(currentPortal.biome.game);
   }
-}
+};
 
-function updatePlayer(dt){
-  let vx = 0, vy = 0;
-  if (keys["arrowup"] || keys["w"] || keys["up"]) vy -= 1;
-  if (keys["arrowdown"] || keys["s"] || keys["down"]) vy += 1;
-  if (keys["arrowleft"] || keys["a"] || keys["left"]) vx -= 1;
-  if (keys["arrowright"] || keys["d"] || keys["right"]) vx += 1;
 
-  const len = Math.hypot(vx,vy) || 1;
-  vx /= len; vy /= len;
+/* -------------------------------------------------------
+   EXIT MINIGAME BUTTON
+------------------------------------------------------- */
+document.getElementById('exitMinigame').onclick = () => {
+  inMinigame = false;
+  minigame = null;
+  minigamePanel.style.display = "none";
+  minigameStatus.textContent = "";
+};
 
-  player.x += vx * player.speed * dt * 2;
-  player.y += vy * player.speed * dt * 2;
 
-  const maxX = WORLD_W * TILE_SIZE;
-  const maxY = WORLD_H * TILE_SIZE;
-  player.x = Math.max(player.r, Math.min(player.x, maxX - player.r));
-  player.y = Math.max(player.r, Math.min(player.y, maxY - player.r));
-
-  camera.x = Math.max(0, Math.min(player.x - canvas.width/2, maxX - canvas.width));
-  camera.y = Math.max(0, Math.min(player.y - canvas.height/2, maxY - canvas.height));
-}
-
-function checkPortal(){
+/* -------------------------------------------------------
+   CHECK IF PLAYER IS IN A PORTAL
+------------------------------------------------------- */
+function checkPortal() {
   currentPortal = null;
-  for (const p of portals){
-    const px = p.x*TILE_SIZE + TILE_SIZE/2;
-    const py = p.y*TILE_SIZE + TILE_SIZE/2;
-    if (dist(player.x, player.y, px, py) < p.r/2){
+
+  for (const p of portals) {
+    const px = p.x * TILE_SIZE + TILE_SIZE / 2;
+    const py = p.y * TILE_SIZE + TILE_SIZE / 2;
+
+    if (dist(player.x, player.y, px, py) < p.r / 2) {
       currentPortal = p;
       break;
     }
   }
-  if (currentPortal){
+
+  if (currentPortal && !inMinigame) {
     minigamePanel.style.display = "block";
     minigameName.textContent = currentPortal.biome.name;
     minigameDesc.textContent = describeGame(currentPortal.biome.game);
-  } else if (!inMinigame){
+  } else if (!inMinigame) {
     minigamePanel.style.display = "none";
   }
 }
 
-function describeGame(type){
-  return {
-    catch: "Catch falling balls.",
-    dodge: "Dodge incoming balls.",
-    run: "Stay ahead of the chaser.",
-    orbit: "Avoid the orbiting ball.",
-    collect: "Collect all target balls.",
-    bounce: "Keep the ball inside the arena."
-  }[type];
-}
 
-// MINIGAMES
-function startMinigame(type){
+/* -------------------------------------------------------
+   START A MINIGAME
+------------------------------------------------------- */
+function startMinigame(type) {
   inMinigame = true;
   minigamePanel.style.display = "block";
   minigameStatus.textContent = "";
-  minigame = {type, time:0, done:false};
 
-  if (type === "catch"){
+  minigame = {
+    type: type,
+    time: 0,
+    done: false
+  };
+
+  /* Initialize minigame-specific data */
+  if (type === "catch") {
     minigame.balls = [];
     minigame.score = 0;
     minigame.target = 10;
   }
-  if (type === "dodge"){
+
+  if (type === "dodge") {
     minigame.balls = [];
     minigame.duration = 15;
   }
-  if (type === "run"){
-    minigame.chaser = {x: player.x - 120, y: player.y, r: 18};
+
+  if (type === "run") {
+    minigame.chaser = {
+      x: player.x - 120,
+      y: player.y,
+      r: 18
+    };
   }
-  if (type === "orbit"){
+
+  if (type === "orbit") {
     minigame.center = {x: player.x, y: player.y};
     minigame.angle = 0;
     minigame.radius = 80;
   }
-  if (type === "collect"){
+
+  if (type === "collect") {
     minigame.targets = [];
-    for (let i=0;i<8;i++){
+    for (let i = 0; i < 8; i++) {
       minigame.targets.push({
-        x: player.x + (Math.random()*200-100),
-        y: player.y + (Math.random()*200-100),
+        x: player.x + (Math.random() * 200 - 100),
+        y: player.y + (Math.random() * 200 - 100),
         r: 10,
-        collected:false
+        collected: false
       });
     }
   }
-  if (type === "bounce"){
-    minigame.ball = {x: player.x, y: player.y, vx:3, vy:-2, r:12};
-    minigame.bounds = {w:220, h:160};
+
+  if (type === "bounce") {
+    minigame.ball = {
+      x: player.x,
+      y: player.y,
+      vx: 3,
+      vy: -2,
+      r: 12
+    };
+    minigame.bounds = {w: 220, h: 160};
   }
 }
 
-function updateMinigame(dt){
+
+/* -------------------------------------------------------
+   UPDATE MINIGAME
+------------------------------------------------------- */
+function updateMinigame(dt) {
   if (!minigame || minigame.done) return;
+
   minigame.time += dt;
 
   const handlers = {
-    catch: updateCatch,
-    dodge: updateDodge,
-    run: updateRun,
-    orbit: updateOrbit,
+    catch:   updateCatch,
+    dodge:   updateDodge,
+    run:     updateRun,
+    orbit:   updateOrbit,
     collect: updateCollect,
-    bounce: updateBounce
+    bounce:  updateBounce
   };
+
   handlers[minigame.type](dt);
 }
 
-function endMinigame(msg){
+
+/* -------------------------------------------------------
+   END MINIGAME
+------------------------------------------------------- */
+function endMinigame(msg) {
   minigame.done = true;
   minigameStatus.textContent = msg;
 
   const biome = biomes.find(b => b.game === minigame.type);
   const skin = biome.unlock;
 
-  if (!unlocked.includes(skin)){
+  if (!unlocked.includes(skin)) {
     unlocked.push(skin);
     localStorage.setItem("unlockedSkins", JSON.stringify(unlocked));
     refreshSkinMenu();
@@ -467,49 +708,408 @@ function endMinigame(msg){
   }
 }
 
-// Minigame logic
-function updateCatch(dt){
-  if (Math.random() < 0.08){
+
+/* -------------------------------------------------------
+   MINIGAME: CATCH
+------------------------------------------------------- */
+function updateCatch(dt) {
+  // Spawn falling balls
+  if (Math.random() < 0.08) {
     minigame.balls.push({
-      x: player.x + (Math.random()*200-100),
+      x: player.x + (Math.random() * 200 - 100),
       y: player.y - 150,
-      vy: 3 + Math.random()*2,
-      r: 10
+      vy: 3 + Math.random() * 2,
+      r: 10,
+      caught: false
     });
   }
-  for (const b of minigame.balls){
+
+  // Update balls
+  for (const b of minigame.balls) {
     b.y += b.vy * dt * 2;
-    if (!b.caught && dist(b.x,b.y,player.x,player.y) < player.r + b.r){
+
+    // Catch ball
+    if (!b.caught && dist(b.x, b.y, player.x, player.y) < player.r + b.r) {
       b.caught = true;
       minigame.score++;
     }
-    if (b.y > player.y + 120 && !b.caught){
+
+    // Missed ball
+    if (b.y > player.y + 120 && !b.caught) {
       endMinigame("You missed a ball!");
       return;
     }
   }
-  if (minigame.score >= minigame.target){
+
+  // Win condition
+  if (minigame.score >= minigame.target) {
     endMinigame("You caught them all!");
   }
 }
 
-function updateDodge(dt){
-  if (Math.random() < 0.12){
-    const angle = Math.random()*Math.PI*2;
+
+/* -------------------------------------------------------
+   MINIGAME: DODGE
+------------------------------------------------------- */
+function updateDodge(dt) {
+  // Spawn incoming balls
+  if (Math.random() < 0.12) {
+    const angle = Math.random() * Math.PI * 2;
     minigame.balls.push({
-      x: player.x + Math.cos(angle)*200,
-      y: player.y + Math.sin(angle)*200,
-      vx: -Math.cos(angle)*(2+Math.random()*2),
-      vy: -Math.sin(angle)*(2+Math.random()*2),
+      x: player.x + Math.cos(angle) * 200,
+      y: player.y + Math.sin(angle) * 200,
+      vx: -Math.cos(angle) * (2 + Math.random() * 2),
+      vy: -Math.sin(angle) * (2 + Math.random() * 2),
       r: 10
     });
   }
-  for (const b of minigame.balls){
+
+  // Update balls
+  for (const b of minigame.balls) {
     b.x += b.vx * dt * 2;
     b.y += b.vy * dt * 2;
-    if (dist(b.x,b.y,player.x,player.y) < player.r + b.r){
+
+    if (dist(b.x, b.y, player.x, player.y) < player.r + b.r) {
       endMinigame("You got hit!");
       return;
     }
   }
-  if
+
+  // Win condition
+  if (minigame.time >= minigame.duration) {
+    endMinigame("You survived!");
+  }
+}
+
+
+/* -------------------------------------------------------
+   MINIGAME: RUN
+------------------------------------------------------- */
+function updateRun(dt) {
+  const c = minigame.chaser;
+
+  const dx = player.x - c.x;
+  const dy = player.y - c.y;
+  const len = Math.hypot(dx, dy) || 1;
+
+  c.x += dx / len * 2 * dt * 2;
+  c.y += dy / len * 2 * dt * 2;
+
+  if (dist(c.x, c.y, player.x, player.y) < c.r + player.r) {
+    endMinigame("The chaser caught you!");
+    return;
+  }
+
+  if (minigame.time >= 12) {
+    endMinigame("You escaped!");
+  }
+}
+
+
+/* -------------------------------------------------------
+   MINIGAME: ORBIT
+------------------------------------------------------- */
+function updateOrbit(dt) {
+  minigame.angle += 0.04 * dt * 2;
+
+  const cx = minigame.center.x;
+  const cy = minigame.center.y;
+
+  const ox = cx + Math.cos(minigame.angle) * minigame.radius;
+  const oy = cy + Math.sin(minigame.angle) * minigame.radius;
+
+  minigame.orbitX = ox;
+  minigame.orbitY = oy;
+
+  if (dist(ox, oy, player.x, player.y) < player.r + 12) {
+    endMinigame("You touched the orbit ball!");
+    return;
+  }
+
+  if (minigame.time >= 15) {
+    endMinigame("You avoided it!");
+  }
+}
+
+
+/* -------------------------------------------------------
+   MINIGAME: COLLECT
+------------------------------------------------------- */
+function updateCollect(dt) {
+  let remaining = 0;
+
+  for (const t of minigame.targets) {
+    if (!t.collected) {
+      remaining++;
+
+      if (dist(t.x, t.y, player.x, player.y) < player.r + t.r) {
+        t.collected = true;
+      }
+    }
+  }
+
+  if (remaining === 0) {
+    endMinigame("You collected all!");
+  }
+}
+
+
+/* -------------------------------------------------------
+   MINIGAME: BOUNCE
+------------------------------------------------------- */
+function updateBounce(dt) {
+  const b = minigame.ball;
+  const bounds = minigame.bounds;
+
+  const cx = player.x;
+  const cy = player.y;
+
+  const left   = cx - bounds.w / 2;
+  const right  = cx + bounds.w / 2;
+  const top    = cy - bounds.h / 2;
+  const bottom = cy + bounds.h / 2;
+
+  b.x += b.vx * dt * 2;
+  b.y += b.vy * dt * 2;
+
+  // Bounce off walls
+  if (b.x - b.r < left)   { b.x = left + b.r;   b.vx *= -1; }
+  if (b.x + b.r > right)  { b.x = right - b.r;  b.vx *= -1; }
+  if (b.y - b.r < top)    { b.y = top + b.r;    b.vy *= -1; }
+  if (b.y + b.r > bottom) { b.y = bottom - b.r; b.vy *= -1; }
+
+  // Lose condition: ball escapes
+  if (b.x < left - 20 || b.x > right + 20 ||
+      b.y < top - 20  || b.y > bottom + 20) {
+    endMinigame("The ball escaped!");
+    return;
+  }
+
+  // Win condition
+  if (minigame.time >= 15) {
+    endMinigame("You kept it inside!");
+  }
+}
+
+
+/* -------------------------------------------------------
+   MAIN GAME LOOP
+------------------------------------------------------- */
+let lastTime = 0;
+
+function loop(t) {
+  const dt = (t - lastTime) / 16.67;
+  lastTime = t;
+
+  if (!mapOpen) {
+    update(dt);
+  }
+
+  draw();
+
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+
+
+/* -------------------------------------------------------
+   UPDATE (PLAYER + MINIGAME)
+------------------------------------------------------- */
+function update(dt) {
+  if (!inMinigame) {
+    updatePlayer(dt);
+    checkPortal();
+  } else {
+    updateMinigame(dt);
+  }
+}
+
+
+/* -------------------------------------------------------
+   UPDATE PLAYER MOVEMENT
+------------------------------------------------------- */
+function updatePlayer(dt) {
+  let vx = 0, vy = 0;
+
+  if (keys["arrowup"] || keys["w"] || keys["up"])    vy -= 1;
+  if (keys["arrowdown"] || keys["s"] || keys["down"])vy += 1;
+  if (keys["arrowleft"] || keys["a"] || keys["left"])vx -= 1;
+  if (keys["arrowright"] || keys["d"] || keys["right"])vx += 1;
+
+  const len = Math.hypot(vx, vy) || 1;
+  vx /= len;
+  vy /= len;
+
+  player.x += vx * player.speed * dt * 2;
+  player.y += vy * player.speed * dt * 2;
+
+  const maxX = WORLD_W * TILE_SIZE;
+  const maxY = WORLD_H * TILE_SIZE;
+
+  player.x = Math.max(player.r, Math.min(player.x, maxX - player.r));
+  player.y = Math.max(player.r, Math.min(player.y, maxY - player.r));
+
+  camera.x = Math.max(0, Math.min(player.x - canvas.width / 2, maxX - canvas.width));
+  camera.y = Math.max(0, Math.min(player.y - canvas.height / 2, maxY - canvas.height));
+}
+/* 
+===========================================================
+ PART 4: RENDERING ENGINE + FINAL CLOSING
+===========================================================
+ This section contains:
+ - Drawing the world
+ - Drawing biomes
+ - Drawing portals
+ - Drawing the player
+ - Drawing minigame visuals
+ - Rainbow skin rendering
+ - Closing script + HTML
+===========================================================
+*/
+
+
+/* -------------------------------------------------------
+   DRAW EVERYTHING
+------------------------------------------------------- */
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  /* -----------------------------------------------------
+     DRAW BIOMES (WORLD BACKGROUND)
+     ----------------------------------------------------- */
+  for (const b of biomes) {
+    ctx.fillStyle = b.color;
+    ctx.fillRect(
+      b.x * TILE_SIZE - camera.x,
+      b.y * TILE_SIZE - camera.y,
+      b.w * TILE_SIZE,
+      b.h * TILE_SIZE
+    );
+  }
+
+  /* -----------------------------------------------------
+     DRAW PORTALS
+     ----------------------------------------------------- */
+  for (const p of portals) {
+    const px = p.x * TILE_SIZE + TILE_SIZE / 2;
+    const py = p.y * TILE_SIZE + TILE_SIZE / 2;
+
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(px - camera.x, py - camera.y, p.r / 2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  /* -----------------------------------------------------
+     DRAW MINIGAME VISUALS
+     ----------------------------------------------------- */
+  if (inMinigame && minigame) {
+    switch (minigame.type) {
+
+      case "catch":
+        for (const b of minigame.balls) {
+          ctx.fillStyle = b.caught ? "#2ecc71" : "#ffffff";
+          ctx.beginPath();
+          ctx.arc(b.x - camera.x, b.y - camera.y, b.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+
+      case "dodge":
+        for (const b of minigame.balls) {
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(b.x - camera.x, b.y - camera.y, b.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+
+      case "run":
+        const c = minigame.chaser;
+        ctx.fillStyle = "#e74c3c";
+        ctx.beginPath();
+        ctx.arc(c.x - camera.x, c.y - camera.y, c.r, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+
+      case "orbit":
+        ctx.fillStyle = "#8e44ad";
+        ctx.beginPath();
+        ctx.arc(minigame.orbitX - camera.x, minigame.orbitY - camera.y, 12, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+
+      case "collect":
+        for (const t of minigame.targets) {
+          ctx.fillStyle = t.collected ? "#2ecc71" : "#ffffff";
+          ctx.beginPath();
+          ctx.arc(t.x - camera.x, t.y - camera.y, t.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+
+      case "bounce":
+        const b = minigame.ball;
+
+        // Draw arena
+        const cx = player.x;
+        const cy = player.y;
+        const bounds = minigame.bounds;
+
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(
+          cx - bounds.w / 2 - camera.x,
+          cy - bounds.h / 2 - camera.y,
+          bounds.w,
+          bounds.h
+        );
+
+        // Draw bouncing ball
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(b.x - camera.x, b.y - camera.y, b.r, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+    }
+  }
+
+  /* -----------------------------------------------------
+     DRAW PLAYER
+     ----------------------------------------------------- */
+
+  // Rainbow skin uses gradient
+  if (player.color === "rainbow") {
+    const gradient = ctx.createLinearGradient(
+      player.x - camera.x - player.r,
+      player.y - camera.y - player.r,
+      player.x - camera.x + player.r,
+      player.y - camera.y + player.r
+    );
+    gradient.addColorStop(0, "red");
+    gradient.addColorStop(0.2, "orange");
+    gradient.addColorStop(0.4, "yellow");
+    gradient.addColorStop(0.6, "green");
+    gradient.addColorStop(0.8, "blue");
+    gradient.addColorStop(1, "purple");
+
+    ctx.fillStyle = gradient;
+  } else {
+    ctx.fillStyle = player.color;
+  }
+
+  ctx.beginPath();
+  ctx.arc(player.x - camera.x, player.y - camera.y, player.r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+
+/* -------------------------------------------------------
+   END OF SCRIPT
+------------------------------------------------------- */
+</script>
+
+</body>
+</html>
